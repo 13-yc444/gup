@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>股票实时监控器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 2px 15px rgba(0,0,0,0.08);
+        }
+
+        .title {
+            text-align: center;
+            color: #333;
+            margin-bottom: 25px;
+            font-size: 24px;
+        }
+
+        /* 添加股票区域 */
+        .add-stock {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .add-stock input {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            min-width: 120px;
+        }
+
+        .add-stock button {
+            padding: 12px 20px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .add-stock button:hover {
+            background: #0069d9;
+        }
+
+        /* 股票列表表格 */
+        .stock-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        .stock-table th, .stock-table td {
+            padding: 14px;
+            text-align: center;
+            border-bottom: 1px solid #eee;
+        }
+
+        .stock-table th {
+            background-color: #f8f9fa;
+            color: #555;
+            font-weight: normal;
+        }
+
+        /* 涨跌颜色 */
+        .rise { color: #e53935; } /* 上涨红色 */
+        .fall { color: #43a047; } /* 下跌绿色 */
+        .flat { color: #333; }    /* 平盘黑色 */
+
+        /* 删除按钮 */
+        .del-btn {
+            padding: 6px 10px;
+            background: #ff4444;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .del-btn:hover {
+            background: #cc0000;
+        }
+
+        /* 刷新提示 */
+        .refresh-tip {
+            text-align: right;
+            color: #666;
+            font-size: 12px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">📈 股票实时监控器</h1>
+
+        <!-- 添加股票 -->
+        <div class="add-stock">
+            <input type="text" id="stockCode" placeholder="输入股票代码（如：000001）">
+            <input type="text" id="stockName" placeholder="输入股票名称（如：平安银行）">
+            <button onclick="addStock()">添加监控</button>
+        </div>
+
+        <!-- 股票列表 -->
+        <table class="stock-table">
+            <thead>
+                <tr>
+                    <th>股票代码</th>
+                    <th>股票名称</th>
+                    <th>当前价格</th>
+                    <th>涨跌额</th>
+                    <th>涨跌幅</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="stockList"></tbody>
+        </table>
+
+        <div class="refresh-tip">系统每5秒自动刷新一次行情</div>
+    </div>
+
+    <script>
+        // 本地存储监控股票列表
+        let stockWatchList = JSON.parse(localStorage.getItem('stockWatchList')) || [
+            { code: '000001', name: '平安银行' },
+            { code: '600000', name: '浦发银行' }
+        ];
+
+        // 初始化页面
+        window.onload = function() {
+            renderStockList();
+            // 自动刷新行情
+            setInterval(updateStockPrice, 5000);
+        };
+
+        // 添加股票
+        function addStock() {
+            const code = document.getElementById('stockCode').value.trim();
+            const name = document.getElementById('stockName').value.trim();
+            
+            if(!code || !name) {
+                alert('请输入完整的股票代码和名称！');
+                return;
+            }
+
+            // 去重判断
+            const isExist = stockWatchList.some(item => item.code === code);
+            if(isExist) {
+                alert('该股票已在监控列表中！');
+                return;
+            }
+
+            stockWatchList.push({ code, name });
+            saveStockList();
+            renderStockList();
+            
+            // 清空输入框
+            document.getElementById('stockCode').value = '';
+            document.getElementById('stockName').value = '';
+        }
+
+        // 渲染股票列表
+        function renderStockList() {
+            const listDom = document.getElementById('stockList');
+            listDom.innerHTML = '';
+
+            stockWatchList.forEach(stock => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${stock.code}</td>
+                    <td>${stock.name}</td>
+                    <td id="price_${stock.code}" class="flat">--</td>
+                    <td id="change_${stock.code}" class="flat">--</td>
+                    <td id="chg_${stock.code}" class="flat">--</td>
+                    <td><button class="del-btn" onclick="deleteStock('${stock.code}')">删除</button></td>
+                `;
+                listDom.appendChild(tr);
+            });
+
+            updateStockPrice(); // 立即刷新一次价格
+        }
+
+        // 删除股票
+        function deleteStock(code) {
+            stockWatchList = stockWatchList.filter(item => item.code !== code);
+            saveStockList();
+            renderStockList();
+        }
+
+        // 保存股票列表到本地
+        function saveStockList() {
+            localStorage.setItem('stockWatchList', JSON.stringify(stockWatchList));
+        }
+
+        // 更新股票价格（模拟真实接口，可替换为真实行情API）
+        function updateStockPrice() {
+            stockWatchList.forEach(stock => {
+                // 生成模拟行情（真实使用时替换为接口请求）
+                const basePrice = 10 + Math.random() * 20;
+                const price = basePrice.toFixed(2);
+                const change = (Math.random() - 0.5) * 5;
+                const changeVal = change.toFixed(2);
+                const chg = ((change / basePrice) * 100).toFixed(2);
+
+                // 更新DOM
+                document.getElementById(`price_${stock.code}`).innerText = price;
+                document.getElementById(`change_${stock.code}`).innerText = changeVal;
+                document.getElementById(`chg_${stock.code}`).innerText = chg + '%';
+
+                // 设置涨跌颜色
+                setColor(stock.code, changeVal);
+            });
+        }
+
+        // 设置涨跌颜色
+        function setColor(code, change) {
+            const priceDom = document.getElementById(`price_${code}`);
+            const changeDom = document.getElementById(`change_${code}`);
+            const chgDom = document.getElementById(`chg_${code}`);
+
+            if(change > 0) {
+                priceDom.className = 'rise';
+                changeDom.className = 'rise';
+                chgDom.className = 'rise';
+            } else if(change < 0) {
+                priceDom.className = 'fall';
+                changeDom.className = 'fall';
+                chgDom.className = 'fall';
+            } else {
+                priceDom.className = 'flat';
+                changeDom.className = 'flat';
+                chgDom.className = 'flat';
+            }
+        }
+    </script>
+</body>
+</html>
